@@ -302,6 +302,9 @@ def main():
     test.raise_for_status()
 
     state = load_state()
+    # Persist newly detected uploads immediately so they remain in the batch
+    # even if a later API call or validation fails.
+    save_state(state)
     batch_files = state["batch_files"]
     batch_posted_files = state["batch_posted_files"]
     daily_posts = state["daily_posts"]
@@ -314,6 +317,7 @@ def main():
         if name not in batch_posted_files and (Path("images") / name).is_file()
     ]
 
+    requested = get_requested_count()
     run_limit = len(pending_names) if requested == "ALL" else requested
     target_successes = min(run_limit, len(pending_names))
     selected_names = pending_names[:target_successes]
