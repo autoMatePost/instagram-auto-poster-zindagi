@@ -18,7 +18,6 @@ IST = ZoneInfo("Asia/Kolkata")
 MAX_CONTAINER_CHECKS = 20
 CONTAINER_CHECK_INTERVAL = 30
 PUBLISH_RETRIES = 3
-TOTAL_POST_LIMIT = 35
 
 
 def now_ist():
@@ -39,8 +38,8 @@ def get_reels():
 
 def load_state():
     """
-    Start a fresh 35-Reel batch if state.json contains only the old
-    posted_files history. Old history is intentionally ignored.
+    Start a batch from current MP4s, then automatically append new uploads.
+    Previously posted batch history is preserved.
     """
     current_files = [f.name for f in get_reels()]
 
@@ -74,6 +73,14 @@ def load_state():
             or not isinstance(daily, dict)
         ):
             raise ValueError("Invalid new batch state structure.")
+
+        # Automatically add any newly uploaded MP4s to the existing batch.
+        # Previously posted history stays intact; new files become pending.
+        known_files = set(batch_files)
+        new_files = [name for name in current_files if name not in known_files]
+        if new_files:
+            print("New Reels detected and added to batch:", new_files)
+            batch_files.extend(new_files)
 
         return {
             "batch_files": batch_files,
@@ -302,23 +309,16 @@ def main():
     total_posted = len(batch_posted_files)
     today_posted = int(daily_posts.get(today, 0))
 
-    if total_posted >= TOTAL_POST_LIMIT:
-        print("All 35 Reels from this batch have been posted. Automation stopped.")
-        return
-
-    requested = get_requested_count()
-    remaining_batch = TOTAL_POST_LIMIT - total_posted
-
     pending_names = [
         name for name in batch_files
         if name not in batch_posted_files and (Path("images") / name).is_file()
     ]
 
     run_limit = len(pending_names) if requested == "ALL" else requested
-    target_successes = min(run_limit, remaining_batch)
+    target_successes = min(run_limit, len(pending_names))
     selected_names = pending_names[:target_successes]
 
-    print("Files in this batch:", len(batch_files))
+    print("Files tracked in this batch:", len(batch_files))
     print("MP4 files pending:", len(pending_names))
     print("Successfully posted from this batch:", total_posted)
     print("Posted today:", today_posted)
@@ -380,10 +380,6 @@ def main():
             print("Keeping file for a future run.")
             failed_files.append(filename)
 
-        if len(batch_posted_files) >= TOTAL_POST_LIMIT:
-            print("35 successful Reels from this batch reached. Stopping permanently.")
-            break
-
         if success_count >= target_successes:
             break
 
@@ -397,7 +393,7 @@ def main():
     print("Failed this run:", len(failed_files))
     print("Successfully posted today:", daily_posts.get(today, 0))
     print("Successfully posted from this batch:", len(batch_posted_files))
-    print("Remaining to 35:", max(0, TOTAL_POST_LIMIT - len(batch_posted_files)))
+    print("Remaining pending in batch:", max(0, len(batch_files) - len(batch_posted_files)))
     print("===================================")
 
 
